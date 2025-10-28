@@ -10,6 +10,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Traits\Macroable;
 use Tinderbox\Clickhouse\Common\Format;
 use Tinderbox\ClickhouseBuilder\Query\BaseBuilder;
+use Tinderbox\ClickhouseBuilder\Query\Expression;
 use Tinderbox\ClickhouseBuilder\Query\Grammar;
 
 class Builder extends BaseBuilder
@@ -40,7 +41,9 @@ class Builder extends BaseBuilder
         if (!empty($this->async)) {
             $result = $this->connection->selectAsync($this->toAsyncSqls());
         } else {
-            $result = $this->connection->select($this->toSql(), [], $this->getFiles());
+            // CRITICAL FIX: Pass $this->getBindings() instead of empty array []
+            // This ensures prepared statements work correctly
+            $result = $this->connection->select($this->toSql(), $this->getBindings(), $this->getFiles());
         }
 
         return collect($result);
@@ -149,5 +152,79 @@ class Builder extends BaseBuilder
     public function getConnection(): Connection
     {
         return $this->connection;
+    }
+
+    /**
+     * Add a where clause that tests that a column IS NOT NULL.
+     *
+     * @param string $column
+     *
+     * @return $this
+     */
+    public function whereNotNull($column)
+    {
+        return $this->whereRaw("$column IS NOT NULL");
+    }
+
+    /**
+     * Get the values of a given column.
+     *
+     * @param string      $column
+     * @param string|null $key
+     *
+     * @return \Illuminate\Support\Collection
+     */
+    public function pluck($column, $key = null)
+    {
+        return $this->get()->pluck($column, $key);
+    }
+
+    /**
+     * Get the count of the total records for pagination.
+     *
+     * @param string $column
+     *
+     * @return int
+     */
+    public function getCountForPagination($column = '*'): int
+    {
+        $q = clone $this;
+        $q->orders = [];
+
+        $count = $q->select(new Expression("count($column) as count"))->first();
+        return $count['count'] ?? 0;
+    }
+
+    /**
+     * Set the "offset" value of the query.
+     *
+     * @param int $offset
+     *
+     * @return $this
+     */
+    public function skip($offset)
+    {
+        if (is_null($this->limit)) {
+            return $this->limit(max(1, $this->limit?->getLimit() ?? 100000), $offset);
+        }
+
+        $this->limit->limit = max(1, $this->limit->limit ?? 100000);
+        $this->limit->offset = $offset ?? $this->limit->offset;
+
+        return $this;
+    }
+
+    /**
+     * Add a where clause that compares dates.
+     *
+     * @param string $column
+     * @param string $operator
+     * @param string $value
+     *
+     * @return $this
+     */
+    public function whereDate($column, $operator, $value)
+    {
+        return $this->whereRaw("toDate($column) $operator toDate('$value')");
     }
 }

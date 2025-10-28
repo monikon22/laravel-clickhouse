@@ -413,7 +413,7 @@ class Builder
         // that start with the given top relations and adds them to our arrays.
         foreach ($this->eagerLoad as $name => $constraints) {
             if ($this->isNestedUnder($relation, $name)) {
-                $nested[substr($name, strlen($relation.'.'))] = $constraints;
+                $nested[substr($name, strlen($relation . '.'))] = $constraints;
             }
         }
 
@@ -430,7 +430,7 @@ class Builder
      */
     protected function isNestedUnder(string $relation, string $name): bool
     {
-        return Str::contains($name, '.') && Str::startsWith($name, $relation.'.');
+        return Str::contains($name, '.') && Str::startsWith($name, $relation . '.');
     }
 
     /**
@@ -493,9 +493,11 @@ class Builder
         // If the model has a mutator for the requested column, we will spin through
         // the results and mutate the values so that the mutated version of these
         // columns are returned as you would expect from these Eloquent models.
-        if (!$this->model->hasGetMutator($column) &&
+        if (
+            !$this->model->hasGetMutator($column) &&
             !$this->model->hasCast($column) &&
-            !in_array($column, $this->model->getDates(), true)) {
+            !in_array($column, $this->model->getDates(), true)
+        ) {
             return $results;
         }
 
@@ -580,7 +582,7 @@ class Builder
             // care of grouping the "wheres" properly so the logical order doesn't get
             // messed up when adding scopes. Then we'll return back out the builder.
             $builder = $builder->callScope(
-                [$this->model, 'scope'.ucfirst($scope)],
+                [$this->model, 'scope' . ucfirst($scope)],
                 (array) $parameters
             );
         }
@@ -957,7 +959,7 @@ class Builder
             return call_user_func_array(static::$macros[$method], $parameters);
         }
 
-        if (method_exists($this->model, $scope = 'scope'.ucfirst($method))) {
+        if (method_exists($this->model, $scope = 'scope' . ucfirst($method))) {
             return $this->callScope([$this->model, $scope], $parameters);
         }
 
@@ -1007,5 +1009,33 @@ class Builder
     public function __clone()
     {
         $this->query = clone $this->query;
+    }
+
+    /**
+     * Enforce an "order by" clause on the query if no order by clause has been set yet.
+     *
+     * @param string $column
+     *
+     * @return $this
+     */
+    public function enforceOrderBy($column = 'id'): self
+    {
+        if (empty($this->query->orders)) {
+            $this->orderBy($column, 'desc');
+        }
+        return $this;
+    }
+
+    /**
+     * Set the "limit" and "offset" for the query for pagination.
+     *
+     * @param int $page
+     * @param int $perPage
+     *
+     * @return $this
+     */
+    public function forPage($page, $perPage): self
+    {
+        return $this->limit(max(1, $perPage), ($page - 1) * $perPage);
     }
 }
